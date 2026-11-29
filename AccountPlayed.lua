@@ -1,7 +1,7 @@
 --------------------------------------------------
 -- Account Played - Main Module
 --------------------------------------------------
-local _, addonTable = ...
+local addonName, addonTable = ...
 local L = addonTable.L
 
 AccountPlayed = AccountPlayed or {}
@@ -16,6 +16,7 @@ AccountPlayedPopupDB = AccountPlayedPopupDB or {
     x = 0,
     y = 0,
     useYears = false,
+    viewMode = "classes",
 }
 
 -- Throttle tracking
@@ -30,12 +31,28 @@ AP.popupRows = {}
 -- Validation & Migration
 --------------------------------------------------
 
-if type(AccountPlayedDB) ~= "table" then
-    print("|cffff0000" .. L["DB_CORRUPTED"] .. "|r")
-    AccountPlayedDB = {}
-end
-
 local function MigrateOldData()
+    if type(AccountPlayedDB) ~= "table" then
+        print("|cffff0000" .. L["DB_CORRUPTED"] .. "|r")
+        AccountPlayedDB = {}
+    end
+
+    if type(AccountPlayedPopupDB) ~= "table" then
+        AccountPlayedPopupDB = {
+            width = 520,
+            height = 300,
+            point = "CENTER",
+            x = 0,
+            y = 0,
+            useYears = false,
+            viewMode = "classes",
+        }
+    end
+
+    if AccountPlayedPopupDB.viewMode == nil then
+        AccountPlayedPopupDB.viewMode = "classes"
+    end
+
     for charKey, data in pairs(AccountPlayedDB) do
         if type(data) == "number" then
             AccountPlayedDB[charKey] = { time = data, class = "UNKNOWN" }
@@ -61,13 +78,19 @@ end
 
 local function GetCharInfo()
     local name = UnitName("player")
-    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName()
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName()
+    if not realm or realm == "" then
+        realm = GetRealmName() or ""
+    end
     local guid = UnitGUID and UnitGUID("player")
     return realm, name, guid
 end
 
 local function GetLegacyKey(realm, name)
-    return realm .. "-" .. name
+    if realm and realm ~= "" then
+        return realm .. "-" .. name
+    end
+    return name
 end
 
 local function GetCharKey(realm, name, guid)
@@ -80,8 +103,7 @@ AP.GetCurrentKey = function()
     return GetCharKey(realm, name, guid)
 end
 
--- Legacy keys are "Realm-Name"; character names never contain a hyphen,
--- so split on the LAST one.
+-- Legacy keys are "Realm-Name"; split on the LAST hyphen.
 local function ParseLegacyKey(key)
     local realm = key:match("^(.+)%-[^%-]+$")
     local name  = key:match("%-([^%-]+)$")
@@ -97,7 +119,7 @@ local function GetEntryIdentity(key, data)
         realm = realm or pRealm
         name  = name or pName
     end
-    return realm, name
+    return realm or "", name or tostring(key)
 end
 
 local function GetLocalizedClass(classFile)
@@ -163,10 +185,15 @@ local function FormatTimeTotal(seconds, useYears)
     local hours = seconds / 3600
 
     if useYears and hours >= 9000 then
-        local days = math.floor(hours / 24)
+        local totalHours = math.floor(hours)
+        local days = math.floor(totalHours / 24)
         local years = math.floor(days / 365)
         local remDays = days % 365
-        return years > 0 and string.format("%d%s %d%s", years, L["TIME_UNIT_YEAR"], remDays, L["TIME_UNIT_DAY"]) or string.format("%d%s", days, L["TIME_UNIT_DAY"])
+        local remHours = totalHours % 24
+        return years > 0 and string.format("%d%s %d%s %d%s (%d%s %d%s)",
+            years, L["TIME_UNIT_YEAR"], remDays, L["TIME_UNIT_DAY"], remHours, L["TIME_UNIT_HOUR"],
+            days, L["TIME_UNIT_DAY"], remHours, L["TIME_UNIT_HOUR"])
+            or string.format("%d%s %d%s", days, L["TIME_UNIT_DAY"], remHours, L["TIME_UNIT_HOUR"])
     end
     return FormatTimeSmart(seconds, useYears)
 end
@@ -196,9 +223,9 @@ local function GetClassTotals()
     return totals, accountTotal
 end
 
--- Build a display label for each character.  Plain name by default; if two
--- characters in the list share a name, add the realm; if they still collide
--- (same name on the same realm), add the tail of the entry key.
+-- Build a display label for each character. Plain name by default; if two
+-- characters in the list share a name, add the realm (when non-empty); if they
+-- still collide (same name on the same realm), add the tail of the entry key.
 local function AssignLabels(chars)
     local nameCount = {}
     for _, c in ipairs(chars) do
@@ -208,7 +235,7 @@ local function AssignLabels(chars)
 
     local labelCount = {}
     for _, c in ipairs(chars) do
-        if nameCount[c.name:lower()] > 1 then
+        if nameCount[c.name:lower()] > 1 and c.realm and c.realm ~= "" then
             c.label = c.name .. "-" .. c.realm
         else
             c.label = c.name
@@ -224,15 +251,15 @@ local function AssignLabels(chars)
     end
 end
 
-local function GetCharactersByClass(className)
+local function GetCharacters(className)
     local chars = {}
     for charKey, data in pairs(AccountPlayedDB) do
-        if type(data) == "table" and data.class == className and data.time then
+        if type(data) == "table" and data.time and (not className or data.class == className) then
             local realm, name = GetEntryIdentity(charKey, data)
             table.insert(chars, {
                 key   = charKey,
                 time  = data.time,
-                class = data.class,
+                class = data.class or "UNKNOWN",
                 name  = name,
                 realm = realm,
             })
@@ -257,7 +284,8 @@ local function DebugListCharacters()
             time, class = data, "UNKNOWN"
         end
         local realm, name = GetEntryIdentity(charKey, type(data) == "table" and data or nil)
-        print(string.format(" |cffffff00 - %s-%s : %s (%s)|r", name, realm, FormatTime(time), class))
+        local display = (realm ~= "") and (name .. "-" .. realm) or name
+        print(string.format(" |cffffff00 - %s : %s (%s) [%s]|r", display, FormatTime(time), class, tostring(charKey)))
     end
 end
 
@@ -275,8 +303,9 @@ StaticPopupDialogs["ACCOUNTPLAYED_CONFIRM_DELETE"] = {
     OnAccept      = function(self, data)
         if not data or not data.foundKey then return end
         local realm, name = GetEntryIdentity(data.foundKey, AccountPlayedDB[data.foundKey])
+        local display = (realm ~= "") and (name .. "-" .. realm) or name
         AccountPlayedDB[data.foundKey] = nil
-        print("|cff00ff00" .. string.format(L["CMD_DELETE_SUCCESS"], name .. "-" .. realm) .. "|r")
+        print("|cff00ff00" .. string.format(L["CMD_DELETE_SUCCESS"], display) .. "|r")
         if AP.popupFrame and AP.popupFrame:IsShown() then
             AP.popupFrame:UpdateDisplay()
         end
@@ -289,8 +318,9 @@ StaticPopupDialogs["ACCOUNTPLAYED_CONFIRM_DELETE"] = {
 
 local function ConfirmDeleteKey(foundKey)
     local realm, name = GetEntryIdentity(foundKey, AccountPlayedDB[foundKey])
+    local display = (realm ~= "") and (name .. "-" .. realm) or name
     StaticPopupDialogs["ACCOUNTPLAYED_CONFIRM_DELETE"].text =
-        string.format(L["CMD_DELETE_CONFIRM"], name .. "-" .. realm)
+        string.format(L["CMD_DELETE_CONFIRM"], display)
     StaticPopup_Show("ACCOUNTPLAYED_CONFIRM_DELETE", nil, nil, { foundKey = foundKey })
 end
 
@@ -456,7 +486,7 @@ function AP.ShowCharPanel(className, forceShow, anchorRow)
         return
     end
 
-    local chars = GetCharactersByClass(className)
+    local chars = GetCharacters(className)
     if #chars == 0 then
         p:Hide()
         AP.charPanelClass = nil
@@ -509,22 +539,20 @@ end
 --
 -- "Death Knight" and "Demon Hunter" are the longest class names in every
 -- locale, so the class column needs to be wide enough to fit them without
--- truncation.  140 px comfortably fits them at the default font size and
+-- truncation. 140 px comfortably fits them at the default font size and
 -- leaves room for the bar and value text.
 --
 -- Right-hand budget (from row right edge, working inward):
 --   4px  outer margin  (was 6px, trimmed)
---   70px value text    (enough for "99.9% - 160d")
+--   100px value text    (enough for "99.9% - 99999h")
 --   4px  gap between value text and bar
 --
--- Total reserved on the right: 78px  (was 148px — we recovered 70px for the bar)
+-- Total reserved on the right: 108px
 local CLASS_COL_W    = 140   -- wide enough for "Death Knight" / "Demon Hunter"
 local CLASS_BAR_GAP  =   6   -- gap between class label and bar left edge
-local VALUE_COL_W    =  80   -- value text width  ("99.9% - 999d" fits easily)
+local VALUE_COL_W    = 100   -- value text width  ("99.9% - 99999h" fits easily)
 local RIGHT_MARGIN   =   4   -- gap from row right edge to value text right edge
--- Bar right anchor offset = VALUE_COL_W + gap-before-value + RIGHT_MARGIN
---   gap-before-value is also 4px so bar doesn't butt up against the number
-local BAR_RIGHT_OFS  = -(VALUE_COL_W + 4 + RIGHT_MARGIN)  -- negative for SetPoint RIGHT
+local BAR_RIGHT_OFS  = -(VALUE_COL_W + 4 + RIGHT_MARGIN)
 
 local function CreateRow(parent, width, height)
     local row = CreateFrame("Button", nil, parent)
@@ -566,12 +594,22 @@ local function CreateRow(parent, width, height)
 
     row:SetScript("OnEnter", function(self)
         self.highlight:Show()
-        if self.className then
-            local chars = GetCharactersByClass(self.className)
+        if self.characterKey then
+            local class = self.characterClass or "UNKNOWN"
+            local color = RAID_CLASS_COLORS[class] or { r = 1, g = 1, b = 1 }
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(self.characterFullName or self.characterKey, color.r, color.g, color.b)
+            GameTooltip:AddLine(GetLocalizedClass(class), 1, 1, 1)
+            GameTooltip:AddLine(FormatTimeDetailed(self.characterTime, AccountPlayedPopupDB.useYears), 1, 1, 1)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(L["CLICK_TO_PRINT"], 0.5, 0.5, 0.5)
+            GameTooltip:AddLine(L["CHARACTER_RIGHT_CLICK_DELETE"] or "Right-click to remove", 0.5, 0.5, 0.5)
+            GameTooltip:Show()
+        elseif self.className then
+            local chars = GetCharacters(self.className)
             if #chars > 0 then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                local localizedName = GetLocalizedClass(self.className)
-                GameTooltip:AddLine(localizedName, 1, 1, 1)
+                GameTooltip:AddLine(GetLocalizedClass(self.className), 1, 1, 1)
                 GameTooltip:AddLine(" ")
                 for _, char in ipairs(chars) do
                     local name = char.label
@@ -593,6 +631,19 @@ local function CreateRow(parent, width, height)
     end)
 
     row:SetScript("OnClick", function(self, button)
+        if self.characterKey then
+            if button == "RightButton" then
+                ConfirmDeleteKey(self.characterKey)
+            else
+                local class = GetLocalizedClass(self.characterClass)
+                local color = RAID_CLASS_COLORS[self.characterClass] or { r = 1, g = 1, b = 1 }
+                local name = self.characterLabel or self.characterKey
+                print(string.format("|cff%02x%02x%02x%s|r - %s (%s)",
+                    color.r * 255, color.g * 255, color.b * 255, name,
+                    FormatTimeDetailed(self.characterTime, AccountPlayedPopupDB.useYears), class))
+            end
+            return
+        end
         if not self.className then return end
 
         if button == "RightButton" then
@@ -600,7 +651,7 @@ local function CreateRow(parent, width, height)
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
             AP.ShowCharPanel(self.className, false, self)
         else
-            local chars = GetCharactersByClass(self.className)
+            local chars = GetCharacters(self.className)
             if #chars > 0 then
                 PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
                 local localizedName = GetLocalizedClass(self.className)
@@ -715,7 +766,7 @@ local function CreatePopup()
     end)
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scrollFrame:SetPoint("TOPLEFT", 15, -40)
+    scrollFrame:SetPoint("TOPLEFT", 15, -64)
     scrollFrame:SetPoint("BOTTOMRIGHT", -30, 50)
     f.scrollFrame = scrollFrame
 
@@ -793,27 +844,70 @@ local function CreatePopup()
 
     f.formatCheckbox = checkBox
 
+    local viewButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    viewButton:SetSize(130, 22)
+    viewButton:SetPoint("TOPLEFT", 18, -39)
+    viewButton:SetScript("OnClick", function()
+        AccountPlayedPopupDB.viewMode = AccountPlayedPopupDB.viewMode == "characters" and "classes" or "characters"
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        if AP.popupFrame and AP.popupFrame.UpdateDisplay then
+            AP.popupFrame:UpdateDisplay()
+        end
+    end)
+    f.viewButton = viewButton
+
     -- Display update method
     f.UpdateDisplay = function(self)
-        local totals = GetClassTotals()
         local accountTotal = GetAccountTotal()
+        local isCharacterView = AccountPlayedPopupDB.viewMode == "characters"
+        local sorted
 
-        if accountTotal == 0 then
+        if isCharacterView then
+            sorted = GetCharacters()
+        else
+            local totals = GetClassTotals()
+            sorted = {}
+            for class, time in pairs(totals) do
+                table.insert(sorted, { class = class, time = time })
+            end
+            table.sort(sorted, function(a, b) return a.time > b.time end)
+        end
+
+        viewButton:SetText(
+            isCharacterView
+                and (L["VIEW_BY_CLASS"] or "View by Class")
+                or (L["VIEW_BY_CHARACTER"] or "View by Character")
+        )
+        self.title:SetText(
+            isCharacterView
+                and (L["WINDOW_TITLE_CHARACTERS"] or "Account Played - Time by Character")
+                or L["WINDOW_TITLE"]
+        )
+
+        if accountTotal == 0 or #sorted == 0 then
             AP.popupRows[1].classText:SetText(L["NO_DATA"])
             AP.popupRows[1].bar:SetValue(0)
             AP.popupRows[1].valueText:SetText("")
+            AP.popupRows[1].className = nil
+            AP.popupRows[1].characterKey = nil
+            AP.popupRows[1].characterLabel = nil
+            AP.popupRows[1].characterFullName = nil
             AP.popupRows[1]:Show()
+            for i = 2, #AP.popupRows do AP.popupRows[i]:Hide() end
+            self.content:SetHeight(22)
+            UpdateScrollBarVisibility(self)
             self.totalRow:SetText(L["TOTAL"] .. FormatTimeTotal(0, AccountPlayedPopupDB.useYears))
             return
         end
 
-        local sorted = {}
-        for class, time in pairs(totals) do
-            table.insert(sorted, { class = class, time = time })
-        end
-        table.sort(sorted, function(a, b) return a.time > b.time end)
-
         local topTime = sorted[1].time
+
+        for i = #AP.popupRows + 1, #sorted do
+            local row = CreateRow(self.content, self.scrollFrame:GetWidth(), 22)
+            row:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
+            row:Hide()
+            AP.popupRows[i] = row
+        end
 
         for i, row in ipairs(AP.popupRows) do
             local entry = sorted[i]
@@ -821,17 +915,25 @@ local function CreatePopup()
                 local percent    = entry.time / accountTotal
                 local barPercent = entry.time / topTime
                 local color      = RAID_CLASS_COLORS[entry.class] or { r = 1, g = 1, b = 1 }
+                local label      = isCharacterView and entry.label or GetLocalizedClass(entry.class)
+                local fullName   = isCharacterView and ((entry.realm ~= "") and (entry.name .. "-" .. entry.realm) or entry.name) or nil
 
-                row.className = entry.class
-                row.classText:SetText(GetLocalizedClass(entry.class))
+                row.className         = not isCharacterView and entry.class or nil
+                row.characterKey      = isCharacterView and entry.key or nil
+                row.characterClass    = isCharacterView and entry.class or nil
+                row.characterTime     = isCharacterView and entry.time or nil
+                row.characterLabel    = isCharacterView and entry.label or nil
+                row.characterFullName = fullName
+                row.classText:SetWidth(isCharacterView and 180 or CLASS_COL_W)
+                row.classText:SetText(label)
                 row.classText:SetTextColor(color.r, color.g, color.b)
                 row.bar:SetValue(barPercent)
                 row.bar:SetStatusBarColor(color.r, color.g, color.b)
 
                 -- Render the value column according to the player's display preference:
-                --   "both"    → "XX.X% NNNd"   (default)
-                --   "days"    → "NNNd"
-                --   "percent" → "XX.X%"
+                --   "both"    -> "XX.X% NNNd"   (default)
+                --   "days"    -> "NNNd"
+                --   "percent" -> "XX.X%"
                 local mode = AccountPlayedPopupDB.valueMode or "both"
                 if mode == "days" then
                     row.valueText:SetText(FormatTimeSmart(entry.time, AccountPlayedPopupDB.useYears))
@@ -845,7 +947,12 @@ local function CreatePopup()
 
                 row:Show()
             else
-                row.className = nil
+                row.className         = nil
+                row.characterKey      = nil
+                row.characterClass    = nil
+                row.characterTime     = nil
+                row.characterLabel    = nil
+                row.characterFullName = nil
                 row:Hide()
             end
         end
@@ -897,12 +1004,18 @@ end
 -- Events
 --------------------------------------------------
 
+AP.mainFrame:RegisterEvent("ADDON_LOADED")
 AP.mainFrame:RegisterEvent("PLAYER_LOGIN")
 AP.mainFrame:RegisterEvent("TIME_PLAYED_MSG")
 
 AP.mainFrame:SetScript("OnEvent", function(self, event, ...)
-    if event == "PLAYER_LOGIN" then
-        MigrateOldData()
+    if event == "ADDON_LOADED" then
+        local loadedAddon = ...
+        if loadedAddon == addonName then
+            MigrateOldData()
+            self:UnregisterEvent("ADDON_LOADED")
+        end
+    elseif event == "PLAYER_LOGIN" then
         SafeRequestTimePlayed()
     elseif event == "TIME_PLAYED_MSG" then
         local totalTimePlayed = ...
@@ -956,7 +1069,7 @@ SLASH_ACCOUNTPLAYED1 = "/aplayed"
 SlashCmdList.ACCOUNTPLAYED = function(input)
     input = (input or ""):match("^%s*(.-)%s*$"):lower()
     if input == "minimap" then
-        local show = AccountPlayedMinimapDB.hide
+        local show = AccountPlayedMinimapDB and AccountPlayedMinimapDB.hide
         AP.SetMinimapVisible(show)
         print("|cff00ff00Account Played:|r " .. L[show and "MSG_MINIMAP_SHOWN" or "MSG_MINIMAP_HIDDEN"])
     elseif input == "show" then
