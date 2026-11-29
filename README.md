@@ -24,6 +24,8 @@ Simple WoW addon to track and display /played time. sorting by class across all 
 - `/aplayed show`    - toggle class time window
 - `/aplayed minimap` - toggle the AccountPlayed minimap icon on/off
 - `/aplayed reset`   - reset the position of the minimap button to the bottom left of the minimap
+- `/aplayed export`  - open a window with a copyable string of this game account's data (WoW1/WoW2/WoW3)
+- `/aplayed import`  - paste an export string from another game account to merge its characters into this one (keeps the highest time per character, safe to re-run)
 - `/apdebug`         - prints a list of all stored characters to chat in the following format: `Realm-Name: TimePlayed (CLASS)`
 
 **Deprecated** (will be removed in a future update):
@@ -44,6 +46,7 @@ HUGE Thank you to everyone in [Seems Good](https://seemsgood.org) for testing an
 - [Hubbotu](https://github.com/Hubbotu) - Added Localization for Russian (ruRU)
 - [Smooth](https://github.com/Smooth26) - Added Localization for Spanish (esES), (esMX), and (ptBR)
 - [DaBear78](https://github.com/DaBear78) - Added Localization for German (deDE)
+- [Hadoukenww](https://www.curseforge.com/members/hadoukenww) - Added `/aplayed export` and `/aplayed import` to combine played time across multiple WoW game accounts
 - [WOWHEAD](https://www.wowhead.com/news/find-your-favorite-class-with-account-played-380300) - Huge thanks for promoting the addon!! seeing all the screenshots shared online is surreal to say the least.
 - [r/wow](https://www.reddit.com/r/wow/comments/1quo3h0/account_played_track_and_display_your_characters/?utm_source=share&utm_medium=web3x&utm_name=web3xcss&utm_term=1&utm_content=share_button) - All the great feedback like missing documentation on slashcommands, bugs with missing minimap, and screenshots shared (:
 

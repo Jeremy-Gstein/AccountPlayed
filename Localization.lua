@@ -41,6 +41,8 @@ L["CMD_HELP_HEADER"] = "commands:"
 L["CMD_HELP_MINIMAP_DESC"] = "toggle minimap icon on/off"
 L["CMD_HELP_RESET_DESC"] = "reset icon to default position and show it"
 L["CMD_HELP_SHOW_DESC"] = "toggle class time window"
+L["CMD_HELP_EXPORT_DESC"] = "copy this account's data to share with your other WoW accounts"
+L["CMD_HELP_IMPORT_DESC"] = "paste data exported from another WoW account"
 L["MSG_CLASSWIN_DEPRECATED"] = "|cffff4400[DEPRECATED]|r /apclasswin will be removed in a future update. Please use |cffffff00/aplayed show|r instead."
 L["MSG_CMD_DEPRECATED"] = "|cffff4400[DEPRECATED]|r /apresetmap will be removed in a future update. Please use |cffffff00/aplayed reset|r instead."
 
@@ -59,6 +61,17 @@ L["CMD_DELETE_CONFIRM"] = "Are you sure you want to remove |cffffff00%s|r from A
 L["CHAR_PANEL_RIGHT_CLICK"] = "Right-Click to manage characters"
 L["CHAR_PANEL_REMOVE_TIP"] = "Remove from Account Played"
 L["CLICK_TO_PRINT"] = "Left-Click to print in chat"
+
+-- Sync (export/import across game accounts) strings
+L["SYNC_EXPORT_TITLE"] = "Account Played - Export"
+L["SYNC_EXPORT_HINT"] = "Press Ctrl+C to copy, then use /aplayed import on your other account."
+L["SYNC_IMPORT_TITLE"] = "Account Played - Import"
+L["SYNC_IMPORT_HINT"] = "Paste (Ctrl+V) an export string from another account, then click Import."
+L["SYNC_IMPORT_BUTTON"] = "Import"
+L["SYNC_SELECT_ALL"] = "Select All"
+L["SYNC_IMPORT_RESULT"] = "Import complete: %d new, %d updated, %d unchanged."
+L["SYNC_ERR_EMPTY"] = "Nothing to import - paste an export string first."
+L["SYNC_ERR_FORMAT"] = "That doesn't look like an Account Played export string."
 
 -- Settings panel (keys only used when the equivalent Blizzard global is absent)
 L["SETTINGS_TEXT_SCALE"]      = "Text Scale"

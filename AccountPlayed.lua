@@ -1080,11 +1080,17 @@ SlashCmdList.ACCOUNTPLAYED = function(input)
         else
             print("|cff00ff00Account Played:|r " .. L["MSG_MINIMAP_NOT_INIT"])
         end
+    elseif input == "export" then
+        if AP.ShowExport then AP.ShowExport() end
+    elseif input == "import" then
+        if AP.ShowImport then AP.ShowImport() end
     else
         print("|cff00ff00Account Played:|r " .. L["CMD_HELP_HEADER"])
         print("  |cffffff00/aplayed show|r     - " .. L["CMD_HELP_SHOW_DESC"])
         print("  |cffffff00/aplayed minimap|r  - " .. L["CMD_HELP_MINIMAP_DESC"])
         print("  |cffffff00/aplayed reset|r    - " .. L["CMD_HELP_RESET_DESC"])
+        print("  |cffffff00/aplayed export|r   - " .. L["CMD_HELP_EXPORT_DESC"])
+        print("  |cffffff00/aplayed import|r   - " .. L["CMD_HELP_IMPORT_DESC"])
     end
 end
 

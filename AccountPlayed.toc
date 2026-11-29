@@ -17,6 +17,7 @@ Libs\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0.lua
 Localization.lua
 AccountPlayed.lua
+Sync.lua
 MinimapButton.lua
 Settings.lua
 API.lua
